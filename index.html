@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>K-Name Sync</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;600&display=swap">
+<style>
+/* Layout: one column, form card on top, results below; the name is drawn in a 칸 (cell) grid like a Korean paper form, with the 20/25/30 limits marked */
+:root {
+  --bg: #eef1f5;
+  --surface: #ffffff;
+  --fg: #172033;
+  --muted: #5b6577;
+  --line: #d5dbe5;
+  --accent: #1f4fa3;
+  --accent-soft: #e3ebf8;
+  --danger: #c0352b;
+  --danger-soft: #fbe6e3;
+  --ok: #1d7a4c;
+  --ok-soft: #e2f3ea;
+  --cell: #f6f8fb;
+  --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-kr: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141d; --surface: #171e2b; --fg: #e6ebf3; --muted: #9aa5b8; --line: #2a3446;
+    --accent: #7fa6ec; --accent-soft: #1c2b47; --danger: #f0857a; --danger-soft: #3a1f1d;
+    --ok: #6fd3a0; --ok-soft: #173327; --cell: #1d2636; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141d; --surface: #171e2b; --fg: #e6ebf3; --muted: #9aa5b8; --line: #2a3446;
+  --accent: #7fa6ec; --accent-soft: #1c2b47; --danger: #f0857a; --danger-soft: #3a1f1d;
+  --ok: #6fd3a0; --ok-soft: #173327; --cell: #1d2636; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+}
+.wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+.brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+h1 { font-size: 28px; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.brand .kr { font-family: var(--font-kr); color: var(--accent); font-weight: 600; font-size: 16px; }
+.lead { margin: 0; color: var(--muted); max-width: 62ch; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+h2 { font-size: 17px; margin: 0; display: flex; align-items: center; gap: 8px; }
+h2 .tag { font-family: var(--font-kr); font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 99px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 620px) { .grid3 { grid-template-columns: 1fr; } }
+label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 500; color: var(--muted); }
+input[type=text], select {
+  font: 500 15px var(--font-mono); color: var(--fg); background: var(--cell);
+  border: 1px solid var(--line); border-radius: 7px; padding: 10px 11px; width: 100%; text-transform: uppercase;
+}
+select { font-family: var(--font-ui); text-transform: none; }
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.check { flex-direction: row; align-items: flex-start; gap: 9px; color: var(--fg); font-size: 14px; font-weight: 400; }
+.check input { margin-top: 4px; width: 17px; height: 17px; accent-color: var(--accent); }
+.hint { font-size: 13px; color: var(--muted); margin: 0; }
+.warn { font-size: 13px; color: var(--danger); background: var(--danger-soft); padding: 8px 11px; border-radius: 7px; margin: 0; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.btn-ghost { font: 500 13px var(--font-ui); color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 7px; padding: 6px 11px; cursor: pointer; }
+.btn-ghost:hover { background: var(--accent-soft); }
+
+/* diagnosis */
+.calc { font-family: var(--font-mono); font-size: 14px; background: var(--cell); border-radius: 7px; padding: 10px 12px; overflow-x: auto; white-space: nowrap; }
+.risk { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 14px; padding: 5px 11px; border-radius: 99px; align-self: flex-start; }
+.risk.high { color: var(--danger); background: var(--danger-soft); }
+.risk.low { color: var(--ok); background: var(--ok-soft); }
+.risk::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.cells-wrap { overflow-x: auto; padding-bottom: 4px; }
+.cells { display: flex; gap: 3px; width: max-content; padding-top: 18px; }
+.c { position: relative; width: 22px; height: 30px; display: grid; place-items: center; font: 600 13px var(--font-mono); background: var(--cell); border: 1px solid var(--line); border-radius: 3px; }
+.c.sp { background: transparent; border-style: dashed; }
+.c.over { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+.c .mark { position: absolute; top: -18px; left: -2px; font: 600 10px var(--font-mono); color: var(--danger); white-space: nowrap; }
+.c.limit { box-shadow: -3px 0 0 -1px var(--danger); }
+.legend { font-size: 12px; color: var(--muted); }
+.why { margin: 0; }
+
+/* variants */
+.variants { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; counter-reset: v; }
+.v { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.v .n { font: 600 13px var(--font-mono); color: var(--accent); background: var(--accent-soft); border-radius: 6px; height: 28px; display: grid; place-items: center; }
+.v .lbl { font-size: 13px; color: var(--muted); }
+.v .val { font: 600 15px var(--font-mono); overflow-wrap: anywhere; }
+.v .alt { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.v .alt code { font-family: var(--font-mono); color: var(--fg); }
+.copy { font: 500 12px var(--font-ui); background: var(--accent); color: var(--surface); border: 0; border-radius: 6px; padding: 7px 11px; cursor: pointer; white-space: nowrap; }
+.copy.done { background: var(--ok); }
+
+/* steps */
+.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+.steps li::marker { font-weight: 600; color: var(--accent); }
+
+/* korean card */
+.kcard { font-family: var(--font-kr); font-size: 15px; line-height: 1.8; background: var(--cell); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kcard b { font-family: var(--font-mono); color: var(--accent); }
+.foot { font-size: 12px; color: var(--muted); text-align: center; margin: 0; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div class="brand"><h1>K-Name Sync</h1><span class="kr">본인인증 이름 도우미</span></div>
+    <p class="lead">Корейский сервис не принимает ваше имя? Введите ФИО латиницей так, как в ARC. Приложение посчитает длину, покажет, где имя обрезается, и даст варианты для ввода и текст для сотрудника банка.</p>
+  </header>
+
+  <section class="panel" aria-labelledby="h-in">
+    <h2 id="h-in">Ваши данные <span class="tag">외국인등록증</span></h2>
+    <div class="grid3">
+      <label for="sur">Фамилия<input id="sur" type="text" autocomplete="off" spellcheck="false" value="KONSTANTINOPOLSKIY"></label>
+      <label for="giv">Имя<input id="giv" type="text" autocomplete="off" spellcheck="false" value="ALEKSANDR"></label>
+      <label for="pat">Отчество<input id="pat" type="text" autocomplete="off" spellcheck="false" value="ALEKSANDROVICH"></label>
+    </div>
+    <label class="check" for="hasPat"><input id="hasPat" type="checkbox" checked><span>Отчество указано на лицевой стороне моей ARC<br><span class="hint">У большинства россиян его там нет: в загранпаспорте РФ отчества латиницей нет, а ARC делают по нему. У граждан других стран СНГ оно бывает.</span></span></label>
+    <label for="svc">Где возникла ошибка
+      <select id="svc">
+        <option value="pass">본인인증 по телефону (PASS, SMS)</option>
+        <option value="bank">Банковское приложение (Toss, KakaoBank, Shinhan и др.)</option>
+        <option value="portal">Регистрация на сайте (Naver, Kakao, Coupang, Baemin)</option>
+        <option value="gov">Госсервисы (정부24, 홈택스, HiKorea)</option>
+        <option value="pay">Онлайн-оплата картой</option>
+      </select>
+    </label>
+    <p class="warn" id="cyr" hidden>Похоже, есть кириллица или лишние символы. Введите имя латиницей точно как в ARC: учитываются только латинские буквы, пробелы и дефис.</p>
+    <div class="row"><button class="btn-ghost" id="clear" type="button">Очистить пример</button><span class="hint">Сейчас заполнен пример. Всё считается в браузере, данные никуда не отправляются.</span></div>
+  </section>
+
+  <div id="out" class="wrap" style="gap:20px"></div>
+
+  <p class="foot">K-Name Sync не запрашивает и не хранит документы, номер ARC или номер телефона.</p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const clean = s => s.toUpperCase().replace(/[^A-Z\- ]/g, '').replace(/\s+/g, ' ').trim();
+const hasJunk = s => /[^A-Za-z\- ]/.test(s);
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const SVC = {
+  pass: {
+    name: '본인인증 по телефону',
+    why: 'система сверяет имя с записью мобильного оператора, и одна лишняя буква или пробел даёт отказ.',
+    step: 'В окне 본인인증 выберите «외국인» и вводите варианты по порядку, начиная с 1 и 3a. Имя должно совпасть с записью у оператора, а не с ARC.'
+  },
+  bank: {
+    name: 'банковском приложении',
+    why: 'банк хранит имя в своей базе, часто слитно или обрезанным, и сравнивает его с данными оператора.',
+    step: 'Попробуйте варианты 2 и 3a. Если счёт открывали в отделении, имя вводил сотрудник: посмотрите, как оно записано, в разделе 내 정보 в приложении.'
+  },
+  portal: {
+    name: 'регистрации на сайте',
+    why: 'при регистрации сайт запускает 본인인증 по телефону, а поле имени там часто ограничено 20 символами.',
+    step: 'Начните с вариантов 1 и 3b. Если сайт предлагает проверку через PASS, лучше пройти её: она подставит имя из базы оператора сама.'
+  },
+  gov: {
+    name: 'госсервисе',
+    why: 'госсервисы берут данные из иммиграционной базы, поэтому имя должно совпасть с ARC до символа.',
+    step: 'Вводите вариант 1 ровно как на ARC, с пробелами. Если не проходит, проверьте данные на HiKorea или в 출입국 사무소: сбой может быть в самой иммиграционной базе.'
+  },
+  pay: {
+    name: 'онлайн-оплате',
+    why: 'платёжный шлюз сверяет имя по отдельным полям, и порядок полей или их длина могут не совпасть.',
+    step: 'Используйте вариант 5: заполните поля Last Name и First Name по отдельности, затем попробуйте поменять их местами.'
+  }
+};
+
+function copyBtn(text) {
+  return `<button class="copy" type="button" data-copy="${esc(text)}">Копировать</button>`;
+}
+
+function cellsHTML(full) {
+  let html = '';
+  [...full].forEach((ch, i) => {
+    const pos = i + 1;
+    const cls = ['c'];
+    if (ch === ' ') cls.push('sp');
+    if (pos > 20) cls.push('over');
+    let mark = '';
+    if (pos === 21 || pos === 26 || pos === 31) { cls.push('limit'); mark = `<span class="mark">${pos - 1}</span>`; }
+    html += `<span class="${cls.join(' ')}" title="${pos}">${mark}${ch === ' ' ? '·' : esc(ch)}</span>`;
+  });
+  return html;
+}
+
+function render() {
+  const raw = [$('sur').value, $('giv').value, $('pat').value];
+  $('cyr').hidden = !raw.some(hasJunk);
+  const S = clean(raw[0]), G = clean(raw[1]);
+  const usePat = $('hasPat').checked;
+  const P = usePat ? clean(raw[2]) : '';
+  const svc = SVC[$('svc').value];
+  const out = $('out');
+
+  if (!S || !G) {
+    out.innerHTML = `<section class="panel"><h2>Нужны фамилия и имя</h2><p class="hint">Введите их латиницей, как на лицевой стороне ARC, и результат появится здесь.</p></section>`;
+    return;
+  }
+
+  const words = [S, G, P].filter(Boolean);
+  const full = words.join(' ');
+  const solid = words.join('').replace(/ /g, '');
+  const letters = solid.replace(/-/g, '').length;
+  const Y = full.length;
+  const high = Y > 20;
+  const calc = words.map(w => `${w} (${w.replace(/ /g,'').length})`).join(' + ')
+    + ` = ${letters} букв · с пробелами ${Y} символов`;
+
+  let why;
+  if (high) why = `Имя длиннее 20 символов, поэтому в ${svc.name} его, скорее всего, обрезают или записывают по-разному в разных базах: ${svc.why}`;
+  else why = `Длина, скорее всего, не причина. Вероятнее расхождение пробелов, порядка слов или отчества: ${svc.why}`;
+
+  const v3a = solid.slice(0, 20);
+  const v3b = full.slice(0, 20).trim();
+  const v4 = `${S} ${G}`;
+  const v4alt = `${G} ${S}`;
+  const v5 = `Last Name: ${S} | First Name: ${P ? G + ' ' + P : G}`;
+
+  const variants = [
+    { lbl: 'Стандарт ARC, с пробелами', val: full },
+    { lbl: 'Слитно (часто для банков и страховых)', val: solid },
+    { lbl: 'Обрезано до 20 символов, без пробелов (старые базы операторов)', val: v3a, n: '3a' },
+    { lbl: 'Обрезано до 20 символов, с пробелами', val: v3b, n: '3b' },
+    P ? { lbl: 'Без отчества', val: v4 }
+      : { lbl: 'Обратный порядок: имя, потом фамилия', val: v4alt },
+    { lbl: 'По отдельным полям (платёжные шлюзы)', val: v5, copyText: `${S}\n${P ? G + ' ' + P : G}`,
+      alt: P ? '' : `Если не прошло, поменяйте поля местами: Last Name: <code>${esc(G)}</code> | First Name: <code>${esc(S)}</code>` }
+  ];
+  let num = 0;
+  const vHTML = variants.map(v => {
+    if (!v.n) num = num === 2 ? 4 : num + 1;
+    const n = v.n || String(num);
+    return `<li class="v"><span class="n">${n}</span><div style="min-width:0"><div class="lbl">${v.lbl}</div><div class="val">${esc(v.val)}</div>${v.alt ? `<div class="alt">${v.alt}</div>` : ''}</div>${copyBtn(v.copyText || v.val)}</li>`;
+  }).join('');
+
+  const kr = `안녕하세요. 외국인등록증(ARC)상 영문 이름이 길어서 본인인증 및 정보 조회 중에 오류가 발생하고 있습니다.
+제 외국인등록증상 정확한 영문 이름은 ${full} 입니다.
+시스템 글자 수 제한이나 띄어쓰기 문제로 전산에 다르게 등록되어 있는지 확인해 주시고, 통신사 및 출입국 정보와 동일하게 수정해 주시면 감사하겠습니다.`;
+  const krHTML = esc(kr).replace(esc(full), `<b>${esc(full)}</b>`);
+
+  out.innerHTML = `
+  <section class="panel" aria-labelledby="h-d">
+    <h2 id="h-d">Диагностика имени</h2>
+    <div class="calc">${esc(calc)}</div>
+    <span class="risk ${high ? 'high' : 'low'}">${high ? 'Высокий риск обрезания в старых базах' : 'Длина в пределах 20 символов'}</span>
+    <div class="cells-wrap"><div class="cells" aria-label="Имя по клеткам">${cellsHTML(full)}</div></div>
+    <p class="legend">Каждая клетка — один символ. Пунктир — пробел. Красным отмечено всё, что не помещается в поле на 20 символов; отметки 20, 25 и 30 — частые лимиты корейских форм.</p>
+    <p class="why">${esc(why)}</p>
+  </section>
+
+  <section class="panel" aria-labelledby="h-v">
+    <h2 id="h-v">Варианты для ввода <span class="tag">순서대로</span></h2>
+    <p class="hint">Пробуйте по порядку и остановитесь на первом, который прошёл.</p>
+    <ol class="variants">${vHTML}</ol>
+  </section>
+
+  <section class="panel" aria-labelledby="h-s">
+    <h2 id="h-s">Что делать прямо сейчас</h2>
+    <ol class="steps">
+      <li>${esc(svc.step)}</li>
+      <li>Проверьте, как имя записано у мобильного оператора (KT, SKT, LG U+ или ваш 알뜰폰): в приложении или на сайте оператора, в данных владельца номера. Именно эта запись обычно используется для 본인인증.</li>
+      <li>Если ни один вариант не подошёл, покажите карточку ниже сотруднику банка, оператора или техподдержки.</li>
+    </ol>
+  </section>
+
+  <section class="panel" aria-labelledby="h-k">
+    <h2 id="h-k">Карточка для сотрудника <span class="tag">존댓말</span></h2>
+    <p class="hint">Покажите текст менеджеру в отделении или скопируйте его в чат поддержки.</p>
+    <div class="kcard" lang="ko">${krHTML}</div>
+    <div class="row">${copyBtn(kr)}</div>
+  </section>`;
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-copy]');
+  if (!b) return;
+  const text = b.getAttribute('data-copy');
+  const ok = () => { b.textContent = 'Скопировано'; b.classList.add('done'); setTimeout(() => { b.textContent = 'Копировать'; b.classList.remove('done'); }, 1600); };
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); ok(); } catch (_) { b.textContent = 'Выделите текст вручную'; }
+    ta.remove();
+  };
+  try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (_) { fallback(); }
+});
+
+['sur','giv','pat','svc','hasPat'].forEach(id => {
+  $(id).addEventListener('input', render);
+  $(id).addEventListener('change', render);
+});
+$('clear').addEventListener('click', () => {
+  ['sur','giv','pat'].forEach(id => $(id).value = '');
+  $('hasPat').checked = false;
+  $('clear').parentElement.querySelector('.hint').textContent = 'Всё считается в браузере, данные никуда не отправляются.';
+  render(); $('sur').focus();
+});
+render();
+</script>
+</body>
+</html>
